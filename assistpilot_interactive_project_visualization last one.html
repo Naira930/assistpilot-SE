@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AssistPilot — Accessible opendbc CAN Driving & Smart Co-Pilot Visualization</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --burgundy-main: #6B1424;
+      --burgundy-dark: #430B15;
+      --burgundy-light: #9E243B;
+      --teal-accent: #0D9488;
+      --teal-bright: #14B8A6;
+    }
+
+    body {
+      font-family: 'Inter', 'Cairo', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    body[dir="rtl"] {
+      font-family: 'Cairo', 'Inter', system-ui, sans-serif;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Custom scrollbar for telemetry & event logs */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Canvas container sizing */
+    #sceneCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Joystick pad */
+    .joystick-pad {
+      position: relative;
+      width: 164px;
+      height: 164px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at center, rgba(20, 184, 166, 0.14) 0%, rgba(15, 23, 42, 0.95) 70%, rgba(30, 41, 59, 0.9) 100%);
+      border: 2px solid #334155;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.7), 0 8px 20px rgba(0, 0, 0, 0.35);
+      touch-action: none;
+      user-select: none;
+    }
+
+    .joystick-knob {
+      position: absolute;
+      width: 46px;
+      height: 46px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #f8fafc, #94a3b8 65%, #475569 100%);
+      border: 3px solid #14b8a6;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), 0 0 12px rgba(20, 184, 166, 0.45);
+      pointer-events: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .joystick-knob.spasm-active {
+      border-color: #f43f5e;
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.85);
+    }
+
+    .pulse-alert {
+      animation: pulseAlertAnim 1.1s infinite;
+    }
+
+    @keyframes pulseAlertAnim {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Navigation & Localization Bar -->
+  <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-[1520px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand + Custom AP Emblem -->
+      <div class="flex items-center gap-3">
+        <!-- Custom Silver & Teal "AP" Emblem SVG -->
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shadow-lg border border-teal-400/40"
+             style="background: linear-gradient(135deg, #6B1424 0%, #3d0913 100%);">
+          <svg viewBox="0 0 64 64" class="w-8 h-8" aria-label="AssistPilot AP Emblem">
+            <defs>
+              <linearGradient id="silverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff" />
+                <stop offset="55%" stop-color="#cbd5e1" />
+                <stop offset="100%" stop-color="#64748b" />
+              </linearGradient>
+            </defs>
+            <polygon points="32,4 58,18 58,46 32,60 6,46 6,18" fill="none" stroke="#2dd4bf" stroke-width="3" />
+            <path d="M16 45 L25 18 L34 45 M19 36 L31 36" fill="none" stroke="url(#silverGrad)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M38 45 V18 H47 C51.5 18 53 21 53 25 C53 29 51.5 32 47 32 H38" fill="none" stroke="#2dd4bf" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="txtTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-white">
+              AssistPilot — Accessible opendbc Driving Visualization
+            </h1>
+            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-950 text-rose-200 border border-rose-700/60">
+              #6B1424 Burgundy • AP Emblem
+            </span>
+          </div>
+          <p id="txtSubtitle" class="text-xs text-slate-400">
+            Protagonist: Tareq (Wheelchair &amp; Custom Hand Joystick) • LKAS/ACC CAN Bus • Spasm &amp; Fatigue Protection
+          </p>
+        </div>
+      </div>
+
+      <!-- Story Stage Selector + Language & Unit Controls -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex rounded-xl bg-slate-800/90 p-1 border border-slate-700" role="group" aria-label="Story Stages">
+          <button id="stageBtn1" onclick="setStage(1)" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-teal-600 text-white">
+            1. Approach &amp; Board
+          </button>
+          <button id="stageBtn2" onclick="setStage(2)" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-300 hover:text-white">
+            2. Startup &amp; Calibration
+          </button>
+          <button id="stageBtn3" onclick="setStage(3)" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-300 hover:text-white">
+            3. Live Test Drive
+          </button>
+        </div>
+
+        <button id="unitToggleBtn" onclick="toggleUnits()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 transition cursor-pointer">
+          Unit: km/h
+        </button>
+
+        <button id="langToggleBtn" onclick="toggleLanguage()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition cursor-pointer">
+          العربية (RTL)
+        </button>
+
+        <button id="soundToggleBtn" onclick="toggleAudio()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          🔊 Audio: ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1520px] w-full mx-auto px-3 sm:px-6 py-4 flex-1 grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+    <!-- Left / Center Column (8 cols): Interactive 2.5D Scene + Story Narration + Telemetry & Logs -->
+    <div class="xl:col-span-8 flex flex-col gap-4">
+
+      <!-- 2.5D Animated Scene Card -->
+      <section class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+        <!-- Scene Top Status Strip -->
+        <div class="px-4 py-2.5 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="txtStageBadge" class="px-2.5 py-1 rounded-lg font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">
+              STAGE 1: APPROACHING &amp; BOARDING
+            </span>
+            <span id="safetyStateBadge" class="px-2.5 py-1 rounded-lg font-mono-code font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              SAFETY: SAFE_SILENT
+            </span>
+            <span id="copilotStateBadge" class="px-2.5 py-1 rounded-lg font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+              Co-Pilot: OFF
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="actionAdvanceBtn" onclick="advanceStoryAction()" class="px-3 py-1 rounded-lg font-semibold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer">
+              Board Vehicle →
+            </button>
+            <button id="resetSimBtn" onclick="resetSimulation()" class="px-2.5 py-1 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Viewport -->
+        <div class="relative w-full h-[360px] sm:h-[420px] bg-slate-950">
+          <canvas id="sceneCanvas"></canvas>
+
+          <!-- Floating Alert Banner inside Scene -->
+          <div id="sceneAlertBanner" class="hidden absolute top-3 left-3 right-3 sm:left-auto sm:right-3 sm:max-w-md px-3.5 py-2.5 rounded-xl bg-rose-950/95 border border-rose-500 text-rose-100 text-xs font-semibold shadow-xl flex items-center justify-between gap-2 pulse-alert">
+            <span id="sceneAlertText">⚠️ Alert</span>
+            <button onclick="dismissAlert()" class="text-rose-200 hover:text-white font-bold px-1.5 cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <!-- Live Narrative Story Caption Bar -->
+        <div class="p-4 bg-gradient-to-r from-slate-900 via-slate-900 to-rose-950/25 border-t border-slate-800">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-rose-900/50 border border-rose-500/40 flex items-center justify-center shrink-0 text-base">
+              ♿
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="txtStoryHeading" class="text-sm font-bold text-white">Tareq Approaches His Deep Burgundy Smart Sedan</span>
+                <span id="txtCarSpecTag" class="text-[11px] font-mono-code px-2 py-0.5 rounded bg-slate-800 text-teal-300 border border-slate-700">
+                  Car: #6B1424 Crimson Metallic • Emblem: Silver/Teal "AP" • CAN 500kbps
+                </span>
+              </div>
+              <p id="txtStoryBody" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Tareq rolls up beside his sleek #6B1424 deep burgundy sedan featuring the silver-and-teal "AP | AssistPilot" emblem on the front grille. His custom hand joystick and opendbc CAN harness are ready for boarding and calibration.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Split: Live CAN Telemetry (carstate/carcontroller) + Session & Safety Event Log (UC-08) -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        <!-- Live CAN Bus & Vehicle Telemetry -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 id="txtTelemetryTitle" class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+              CAN Bus Telemetry (carstate &amp; carcontroller)
+            </h2>
+            <span class="text-[11px] font-mono-code text-teal-400">50 Hz Loop</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800">
+              <div id="lblSpeed" class="text-[11px] text-slate-400">Speed</div>
+              <div id="valSpeed" class="text-base font-mono-code font-bold text-white mt-0.5">0.0 km/h</div>
+            </div>
+            <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800">
+              <div id="lblSteer" class="text-[11px] text-slate-400">Steer Angle</div>
+              <div id="valSteer" class="text-base font-mono-code font-bold text-teal-300 mt-0.5">0.0°</div>
+            </div>
+            <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800">
+              <div id="lblFatigue" class="text-[11px] text-slate-400">Fatigue Index</div>
+              <div id="valFatigue" class="text-base font-mono-code font-bold text-emerald-400 mt-0.5">12 / 100</div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800 font-mono-code text-[11px] space-y-1 text-slate-300 max-h-36 overflow-y-auto" id="canFrameStream">
+            <div class="text-slate-500">0x200 [carstate] SPEED=0.0kph STEER=0.0deg BRAKE=0 ACC_RDY=1 LKAS_RDY=1</div>
+            <div class="text-teal-400/90">0x2E4 [safety] MODE=SAFE_SILENT CONTROLS_ALLOWED=0 WATCHDOG=OK</div>
+          </div>
+        </div>
+
+        <!-- UC-08 Session & Safety Event Log -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 id="txtLogsTitle" class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              Session &amp; Safety Log (UC-08)
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <button id="exportLogBtn" onclick="exportLogs()" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 cursor-pointer">
+                Export
+              </button>
+              <button id="clearLogBtn" onclick="clearLogs()" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700 cursor-pointer">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="eventLogList" class="bg-slate-950 rounded-xl p-2.5 border border-slate-800 text-xs space-y-1.5 max-h-36 overflow-y-auto">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- Right Column (4 cols): Interactive Controls for All SRS Features -->
+    <aside class="xl:col-span-4 flex flex-col gap-4">
+
+      <!-- 1. Custom Joystick Control & Calibration (UC-01, UC-02 / FR-01.1 - FR-01.4) -->
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="txtJoyTitle" class="text-sm font-bold text-white">
+            1. Custom Joystick &amp; Calibration (UC-01 / UC-02)
+          </h2>
+          <select id="profileSelect" onchange="applyDriverProfile(this.value)" class="bg-slate-800 text-xs text-white rounded-lg px-2 py-1 border border-slate-700 focus:outline-none focus:border-teal-400 cursor-pointer">
+            <option value="morning">Morning Low-Fatigue</option>
+            <option value="evening">Evening High-Fatigue</option>
+            <option value="therapy">Therapy Precision</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <!-- Interactive Joystick Pad -->
+          <div class="flex flex-col items-center gap-1.5">
+            <div id="joystickPad" class="joystick-pad" title="Drag or use Arrow keys (Up/Down = Gas/Brake, Left/Right = Steer)">
+              <div class="absolute inset-x-0 top-1/2 h-[1px] bg-slate-700/70 pointer-events-none"></div>
+              <div class="absolute inset-y-0 left-1/2 w-[1px] bg-slate-700/70 pointer-events-none"></div>
+              <div id="joystickKnob" class="joystick-knob"></div>
+            </div>
+            <span id="txtJoyHint" class="text-[11px] text-slate-400 text-center">Drag knob or use ↑ ↓ ← →</span>
+          </div>
+
+          <!-- Calibration Sliders -->
+          <div class="flex-1 space-y-2.5 text-xs">
+            <div>
+              <div class="flex justify-between text-slate-300 mb-1">
+                <span id="lblDeadzone">Deadzone</span>
+                <span id="valDeadzone" class="font-mono-code text-teal-300">12%</span>
+              </div>
+              <input id="deadzoneSlider" type="range" min="0" max="40" value="12" oninput="updateCalibration()" class="w-full accent-teal-500 cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-slate-300 mb-1">
+                <span id="lblGainCurve">Gain Curve</span>
+                <select id="gainCurveSelect" onchange="updateCalibration()" class="bg-slate-800 text-teal-300 font-mono-code text-[11px] rounded px-1.5 py-0.5 border border-slate-700 cursor-pointer">
+                  <option value="LINEAR">LINEAR</option>
+                  <option value="EXP">EXP</option>
+                  <option value="SOFT">SOFT</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-slate-300 mb-1">
+                <span id="lblSpasmThresh">Spasm Threshold</span>
+                <span id="valSpasmThresh" class="font-mono-code text-amber-300">65 u/s</span>
+              </div>
+              <input id="spasmThreshSlider" type="range" min="25" max="120" value="65" oninput="updateCalibration()" class="w-full accent-amber-500 cursor-pointer" />
+            </div>
+
+            <button id="calibrateBtn" onclick="runCalibrationCheck()" class="w-full py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 transition cursor-pointer">
+              Calibrate Center &amp; Range (FR-01.1)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Smart Co-Pilot Assistance (UC-03 / FR-02.1 - FR-02.3) -->
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 id="txtCopilotTitle" class="text-sm font-bold text-white">
+            2. Smart Co-Pilot LKAS + ACC (UC-03)
+          </h2>
+          <button id="copilotToggleBtn" onclick="toggleSmartCoPilot()" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
+            Enable Co-Pilot
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center justify-between bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800 cursor-pointer">
+            <span id="lblLkas">LKAS Lane Center</span>
+            <input id="lkasCheck" type="checkbox" checked onchange="syncCoPilotSubfeatures()" class="accent-teal-500 w-4 h-4 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800 cursor-pointer">
+            <span id="lblAcc">ACC Speed/Gap</span>
+            <input id="accCheck" type="checkbox" checked onchange="syncCoPilotSubfeatures()" class="accent-teal-500 w-4 h-4 cursor-pointer" />
+          </label>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span id="lblTargetSpeed">ACC Target Speed</span>
+            <span id="valTargetSpeed" class="font-mono-code text-teal-300">70 km/h</span>
+          </div>
+          <input id="targetSpeedSlider" type="range" min="20" max="120" value="70" oninput="updateTargetSpeed()" class="w-full accent-teal-500 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- 3. Spasm & Fatigue Protection (UC-04, UC-05 / FR-03.1 - FR-03.4) -->
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3">
+        <h2 id="txtSpasmFatigueTitle" class="text-sm font-bold text-white">
+          3. Spasm &amp; Fatigue Protection (UC-04 / UC-05)
+        </h2>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="simSpasmBtn" onclick="triggerSpasmEvent()" class="py-2 px-2.5 rounded-xl text-xs font-bold bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/50 transition cursor-pointer">
+            ⚡ Simulate Spasm Spike
+          </button>
+          <button id="calmInputsBtn" onclick="recoverDriverState()" class="py-2 px-2.5 rounded-xl text-xs font-bold bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-500/40 transition cursor-pointer">
+            🌿 Rest / Calm Driver
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span id="lblFatigueSlider" class="text-slate-300">Fatigue Index (≥70 Warn, ≥90 Slowdown)</span>
+            <span id="valFatigueSlider" class="font-mono-code font-bold text-emerald-400">12%</span>
+          </div>
+          <input id="fatigueSlider" type="range" min="0" max="100" value="12" oninput="setFatigueScore(Number(this.value), true)" class="w-full accent-amber-500 cursor-pointer" />
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden mt-1.5">
+            <div id="fatigueBarFill" class="h-full bg-emerald-400 transition-all duration-200" style="width: 12%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Safety Gating & Manual Override (UC-06, UC-07 / FR-04.1 - FR-04.3) -->
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 id="txtSafetyTitle" class="text-sm font-bold text-white">
+            4. Safety Gate &amp; Override (UC-06 / UC-07)
+          </h2>
+          <button id="armActuationBtn" onclick="toggleArmActuation()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer">
+            Arm Assist
+          </button>
+        </div>
+
+        <!-- Instant Manual / Emergency Override -->
+        <button id="emergencyOverrideBtn" onclick="triggerManualOverride('Manual Brake / Emergency Kill Switch')" class="w-full py-2.5 px-3 rounded-xl text-xs font-extrabold tracking-wide bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white shadow-lg shadow-rose-950/60 border border-rose-400/40 transition cursor-pointer">
+          🛑 MANUAL BRAKE / EMERGENCY OVERRIDE (≤50ms)
+        </button>
+
+        <!-- Vehicle Safety Bounds (UC-07) -->
+        <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-950/80 p-2.5 rounded-xl border border-slate-800">
+          <div>
+            <label class="text-slate-400 block mb-0.5">max_steer_angle (°)</label>
+            <input id="maxSteerInput" type="number" min="5" max="45" value="28" onchange="updateSafetyBounds()" class="w-full bg-slate-900 text-white font-mono-code px-2 py-1 rounded border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">max_accel (m/s²)</label>
+            <input id="maxAccelInput" type="number" step="0.2" min="0.5" max="5.0" value="2.2" onchange="updateSafetyBounds()" class="w-full bg-slate-900 text-white font-mono-code px-2 py-1 rounded border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">max_decel (m/s²)</label>
+            <input id="maxDecelInput" type="number" step="0.5" min="1.0" max="8.0" value="4.5" onchange="updateSafetyBounds()" class="w-full bg-slate-900 text-white font-mono-code px-2 py-1 rounded border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">loop_timeout_ms</label>
+            <input id="timeoutInput" type="number" min="10" max="200" value="40" onchange="updateSafetyBounds()" class="w-full bg-slate-900 text-white font-mono-code px-2 py-1 rounded border border-slate-700" />
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. BILINGUAL DICTIONARY (ENGLISH LTR & ARABIC RTL)
+    // =========================================================================
+    const I18N = {
+      en: {
+        title: "AssistPilot — Accessible opendbc Driving Visualization",
+        subtitle: "Protagonist: Tareq (Wheelchair & Custom Hand Joystick) • LKAS/ACC CAN Bus • Spasm & Fatigue Protection",
+        stage1Btn: "1. Approach & Board",
+        stage2Btn: "2. Startup & Calibration",
+        stage3Btn: "3. Live Test Drive",
+        unitBtnPrefix: "Unit: ",
+        langBtn: "العربية (RTL)",
+        audioOn: "🔊 Audio: ON",
+        audioOff: "🔇 Audio: OFF",
+        actionBoard: "Board Vehicle →",
+        actionCalibrate: "Finish Calibration →",
+        actionDrive: "Start Test Drive →",
+        resetBtn: "Reset",
+        story1Heading: "Tareq Approaches His Deep Burgundy Smart Sedan",
+        story1Tag: 'Car: #6B1424 Crimson Metallic • Emblem: Silver/Teal "AP" • CAN 500kbps',
+        story1Body: 'Tareq rolls up in his wheelchair beside his sleek #6B1424 deep burgundy sedan featuring the custom silver-and-teal "AP | AssistPilot" emblem on the grille. The opendbc CAN harness and custom hand joystick are ready.',
+        story2Heading: "Startup Self-Check & Joystick Profile Calibration (UC-01)",
+        story2Tag: "State: SAFE_SILENT → STANDBY • Deadzone, Gain Curve & Spasm Filter Tuning",
+        story2Body: 'Seated comfortably with his custom joystick mounted within easy reach, Tareq verifies CAN telemetry, adjusts deadzone and response curve settings, and arms the AssistPilot safety gate.',
+        story3Heading: "Live Test Drive — Joystick, Smart Co-Pilot, Spasm & Fatigue Guard",
+        story3Tag: "Real-Time CAN Actuation • LKAS/ACC • Spasm Smoothing • Fatigue Escalation",
+        story3Body: 'Tareq drives using his custom hand joystick while Smart Co-Pilot assists with lane centering and speed/gap control. Test spasm spikes, rising fatigue, or hit Manual Override anytime!',
+        telemetryTitle: "CAN Bus Telemetry (carstate & carcontroller)",
+        logsTitle: "Session & Safety Log (UC-08)",
+        exportBtn: "Export",
+        clearBtn: "Clear",
+        joyTitle: "1. Custom Joystick & Calibration (UC-01 / UC-02)",
+        joyHint: "Drag knob or use ↑ ↓ ← →",
+        deadzoneLbl: "Deadzone",
+        gainLbl: "Gain Curve",
+        spasmThreshLbl: "Spasm Threshold",
+        calibrateBtn: "Calibrate Center & Range (FR-01.1)",
+        copilotTitle: "2. Smart Co-Pilot LKAS + ACC (UC-03)",
+        enableCopilot: "Enable Co-Pilot",
+        disableCopilot: "Disable Co-Pilot",
+        lkasLbl: "LKAS Lane Center",
+        accLbl: "ACC Speed/Gap",
+        targetSpeedLbl: "ACC Target Speed",
+        spasmFatigueTitle: "3. Spasm & Fatigue Protection (UC-04 / UC-05)",
+        simSpasmBtn: "⚡ Simulate Spasm Spike",
+        calmBtn: "🌿 Rest / Calm Driver",
+        fatigueSliderLbl: "Fatigue Index (≥70 Warn, ≥90 Slowdown)",
+        safetyTitle: "4. Safety Gate & Override (UC-06 / UC-07)",
+        armAssistBtn: "Arm Assist",
+        disarmAssistBtn: "Safe Standby",
+        overrideBtn: "🛑 MANUAL BRAKE / EMERGENCY OVERRIDE (≤50ms)"
+      },
+      ar: {
+        title: "أسيست بايلوت — محاكاة القيادة الذكية عبر opendbc و CAN Bus",
+        subtitle: "البطل: طارق (كرسي متحرك وعصا تحكم يدوية مخصصة) • LKAS/ACC • حماية التشنج والإجهاد",
+        stage1Btn: "١. الاقتراب والصعود",
+        stage2Btn: "٢. التشغيل والمعايرة",
+        stage3Btn: "٣. تجربة القيادة",
+        unitBtnPrefix: "الوحدة: ",
+        langBtn: "English (LTR)",
+        audioOn: "🔊 الصوت: يعمل",
+        audioOff: "🔇 الصوت: متوقف",
+        actionBoard: "الصعود للسيارة ←",
+        actionCalibrate: "إتمام المعايرة ←",
+        actionDrive: "بدء تجربة القيادة ←",
+        resetBtn: "إعادة ضبط",
+        story1Heading: "طارق يقترب من سيارته السيدان العنابية الذكية",
+        story1Tag: 'السيارة: عنابي معدني #6B1424 • شعار "AP" فضي وفيروزي • CAN 500kbps',
+        story1Body: 'يتقدم طارق بكرسيه المتحرك نحو سيارته العنابية الأنيقة (#6B1424) المزودة بشعار "AP | AssistPilot" الفضي والفيروزي على الشبكة الأمامية، حيث ينتظره نظام التحكم المخصص وواجهة CAN.',
+        story2Heading: "فحص التشغيل ومعايرة ملف عصا التحكم (UC-01)",
+        story2Tag: "الحالة: SAFE_SILENT → STANDBY • ضبط المنطقة الميتة ومنحنى الاستجابة",
+        story2Body: 'بعد جلوس طارق في وضع مريح ووصوله السهل لعصا التحكم، يضبط المنطقة الميتة ومنحنى الاستجابة وعتبة التشنج ثم يفعّل بوابة الأمان.',
+        story3Heading: "تجربة القيادة الحية — تحكم يدوي، مساعد ذكي، وحماية الإجهاد والتشنج",
+        story3Tag: "تحكم CAN لحظي • LKAS/ACC • تنعيم التشنج • تصدر الإجهاد",
+        story3Body: 'يقود طارق بعصا التحكم بينما يساعده المساعد الذكي في البقاء بالمسار وضبط السرعة والمسافة. جرّب محاكاة تشنج مفاجئ أو ارتفاع الإجهاد أو الضغط على الإيقاف اليدوي الفوري!',
+        telemetryTitle: "بيانات شبكة CAN (carstate & carcontroller)",
+        logsTitle: "سجل الجلسة والأمان (UC-08)",
+        exportBtn: "تصدير",
+        clearBtn: "مسح",
+        joyTitle: "١. عصا التحكم والمعايرة (UC-01 / UC-02)",
+        joyHint: "اسحب المقبض أو استخدم الأسهم ↑ ↓ ← →",
+        deadzoneLbl: "المنطقة الميتة",
+        gainLbl: "منحنى الاستجابة",
+        spasmThreshLbl: "عتبة التشنج",
+        calibrateBtn: "معايرة المركز والمدى (FR-01.1)",
+        copilotTitle: "٢. المساعد الذكي LKAS + ACC (UC-03)",
+        enableCopilot: "تفعيل المساعد",
+        disableCopilot: "إيقاف المساعد",
+        lkasLbl: "توسيط المسار LKAS",
+        accLbl: "السرعة والمسافة ACC",
+        targetSpeedLbl: "السرعة المستهدفة ACC",
+        spasmFatigueTitle: "٣. حماية التشنج والإجهاد (UC-04 / UC-05)",
+        simSpasmBtn: "⚡ محاكاة تشنج مفاجئ",
+        calmBtn: "🌿 تهدئة / راحة السائق",
+        fatigueSliderLbl: "مؤشر الإجهاد (≥٧٠ تحذير، ≥٩٠ تهدئة)",
+        safetyTitle: "٤. بوابة الأمان والتجاوز اليدوي (UC-06 / UC-07)",
+        armAssistBtn: "تجهيز التحكم",
+        disarmAssistBtn: "وضع الاستعداد الآمن",
+        overrideBtn: "🛑 فرامل يدوية / تجاوز طارئ فوري (≤٥٠ms)"
+      }
+    };
+
+    // =========================================================================
+    // 2. SIMULATION STATE & SRS DATA MODEL
+    // =========================================================================
+    const state = {
+      lang: "en",
+      useMph: false,
+      audioEnabled: true,
+      stage: 1, // 1: Approach & Board, 2: Startup & Calibration, 3: Live Test Drive
+      boardProgress: 0, // 0 to 1 animation of Tareq boarding
+
+      // Safety state machine: SAFE_SILENT | STANDBY | ACTIVE_ASSIST | OVERRIDE | FAULT
+      safetyState: "SAFE_SILENT",
+      controlsAllowed: false,
+
+      // Smart Co-Pilot
+      copilotEnabled: false,
+      lkasEnabled: true,
+      accEnabled: true,
+      targetSpeedKmh: 70,
+
+      // Joystick & Calibration (FR-01.1 - FR-01.4)
+      profile: "morning",
+      deadzonePct: 12,
+      gainCurve: "LINEAR",
+      spasmThreshold: 65,
+
+      rawJoyX: 0, // -1 (left) to +1 (right)
+      rawJoyY: 0, // -1 (brake/reverse) to +1 (gas/forward)
+      prevRawX: 0,
+      prevRawY: 0,
+
+      smoothedSteerNorm: 0, // -1 to +1
+      smoothedAccelNorm: 0, // -1 to +1
+      spasmTimer: 0,
+
+      // Vehicle Telemetry (carstate)
+      speedKmh: 0,
+      steerAngleDeg: 0,
+      laneOffsetPx: 0, // -55 to +55 px relative to lane center
+      leadGapMeters: 48,
+      roadScrollPx: 0,
+
+      // Fatigue & Spasm (UC-04, UC-05)
+      fatigueScore: 12,
+      fatigueSlowdownActive: false,
+
+      // Safety Bounds (UC-07)
+      bounds: {
+        maxSteerAngle: 28,
+        maxAccelMps2: 2.2,
+        maxDecelMps2: 4.5,
+        loopTimeoutMs: 40
+      },
+
+      // Event Logs (UC-08)
+      logs: []
+    };
+
+    // Web Audio API subtle tone synthesizer (no external audio URLs)
+    let audioCtx = null;
+    function playTone(freq = 660, duration = 0.14, type = "sine") {
+      if (!state.audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function addLog(tag, message, level = "info") {
+      const now = new Date();
+      const timeStr = now.toTimeString().split(" ")[0];
+      state.logs.unshift({ time: timeStr, tag, message, level });
+      if (state.logs.length > 80) state.logs.pop();
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const container = document.getElementById("eventLogList");
+      if (!container) return;
+      if (state.logs.length === 0) {
+        container.innerHTML = '<div class="text-slate-500">No events logged yet.</div>';
+        return;
+      }
+      container.innerHTML = state.logs.map((entry) => {
+        let badgeClass = "bg-slate-800 text-teal-300 border-slate-700";
+        if (entry.level === "warn") badgeClass = "bg-amber-950 text-amber-300 border-amber-700/60";
+        if (entry.level === "danger") badgeClass = "bg-rose-950 text-rose-300 border-rose-700/60";
+        return `
+          <div class="flex items-start gap-2 leading-snug border-b border-slate-800/60 pb-1">
+            <span class="font-mono-code text-[10px] text-slate-500 shrink-0">${entry.time}</span>
+            <span class="font-mono-code text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${badgeClass}">${entry.tag}</span>
+            <span class="text-slate-200">${entry.message}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function showAlert(msg, toneFreq = 880) {
+      const banner = document.getElementById("sceneAlertBanner");
+      const textEl = document.getElementById("sceneAlertText");
+      textEl.textContent = msg;
+      banner.classList.remove("hidden");
+      playTone(toneFreq, 0.22, "sawtooth");
+    }
+
+    function dismissAlert() {
+      document.getElementById("sceneAlertBanner").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 3. UI & FEATURE HANDLERS (ALL SRS USE CASES)
+    // =========================================================================
+    function formatSpeed(kmh) {
+      if (state.useMph) {
+        return `${(kmh * 0.621371).toFixed(1)} mph`;
+      }
+      return `${kmh.toFixed(1)} km/h`;
+    }
+
+    function setStage(stageNum) {
+      state.stage = stageNum;
+      document.querySelectorAll(".stage-btn").forEach((btn, idx) => {
+        if (idx + 1 === stageNum) {
+          btn.className = "stage-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-teal-600 text-white";
+        } else {
+          btn.className = "stage-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-300 hover:text-white";
+        }
+      });
+
+      if (stageNum === 1) {
+        state.boardProgress = 0;
+        setSafetyState("SAFE_SILENT", false);
+        state.copilotEnabled = false;
+        state.speedKmh = 0;
+        addLog("STAGE-1", "Tareq approaching #6B1424 burgundy vehicle in wheelchair.");
+      } else if (stageNum === 2) {
+        state.boardProgress = 1;
+        if (state.safetyState === "SAFE_SILENT") {
+          setSafetyState("STANDBY", false);
+        }
+        state.speedKmh = 0;
+        addLog("STAGE-2", "Tareq seated with joystick ready; calibrating profile & safety gate.");
+      } else if (stageNum === 3) {
+        state.boardProgress = 1;
+        setSafetyState("ACTIVE_ASSIST", true);
+        state.copilotEnabled = true;
+        if (state.speedKmh < 25) state.speedKmh = 42;
+        addLog("STAGE-3", "Test drive started with Smart Co-Pilot & CAN actuation armed.");
+      }
+      refreshLocalizedTexts();
+      updateBadges();
+    }
+
+    function advanceStoryAction() {
+      if (state.stage === 1) {
+        setStage(2);
+      } else if (state.stage === 2) {
+        setStage(3);
+      } else {
+        setFatigueScore(Math.min(100, state.fatigueScore + 25), true);
+      }
+    }
+
+    function setSafetyState(newState, allowControls) {
+      state.safetyState = newState;
+      state.controlsAllowed = Boolean(allowControls);
+      if (!state.controlsAllowed) {
+        state.copilotEnabled = false;
+      }
+      updateBadges();
+    }
+
+    function updateBadges() {
+      const t = I18N[state.lang];
+      const safetyBadge = document.getElementById("safetyStateBadge");
+      const copilotBadge = document.getElementById("copilotStateBadge");
+      const copilotBtn = document.getElementById("copilotToggleBtn");
+      const armBtn = document.getElementById("armActuationBtn");
+
+      safetyBadge.textContent = `SAFETY: ${state.safetyState}`;
+      safetyBadge.className = "px-2.5 py-1 rounded-lg font-mono-code font-bold border ";
+      if (state.safetyState === "ACTIVE_ASSIST") {
+        safetyBadge.className += "bg-emerald-500/15 text-emerald-300 border-emerald-500/40";
+      } else if (state.safetyState === "OVERRIDE" || state.safetyState === "FAULT") {
+        safetyBadge.className += "bg-rose-500/20 text-rose-300 border-rose-500/50";
+      } else if (state.safetyState === "STANDBY") {
+        safetyBadge.className += "bg-sky-500/15 text-sky-300 border-sky-500/40";
+      } else {
+        safetyBadge.className += "bg-amber-500/15 text-amber-300 border-amber-500/40";
+      }
+
+      if (state.copilotEnabled) {
+        const modes = [
+          state.lkasEnabled ? "LKAS" : null,
+          state.accEnabled ? "ACC" : null
+        ].filter(Boolean).join("+") || "READY";
+        copilotBadge.textContent = `Co-Pilot: ON (${modes})`;
+        copilotBadge.className = "px-2.5 py-1 rounded-lg font-semibold bg-teal-500/20 text-teal-200 border border-teal-500/40";
+        copilotBtn.textContent = t.disableCopilot;
+      } else {
+        copilotBadge.textContent = "Co-Pilot: OFF";
+        copilotBadge.className = "px-2.5 py-1 rounded-lg font-semibold bg-slate-800 text-slate-300 border border-slate-700";
+        copilotBtn.textContent = t.enableCopilot;
+      }
+
+      armBtn.textContent = state.controlsAllowed ? t.disarmAssistBtn : t.armAssistBtn;
+    }
+
+    function applyDriverProfile(profileKey) {
+      state.profile = profileKey;
+      if (profileKey === "morning") {
+        state.deadzonePct = 10;
+        state.gainCurve = "LINEAR";
+        state.spasmThreshold = 70;
+      } else if (profileKey === "evening") {
+        state.deadzonePct = 18;
+        state.gainCurve = "SOFT";
+        state.spasmThreshold = 52;
+      } else if (profileKey === "therapy") {
+        state.deadzonePct = 15;
+        state.gainCurve = "EXP";
+        state.spasmThreshold = 45;
+      }
+
+      document.getElementById("deadzoneSlider").value = state.deadzonePct;
+      document.getElementById("gainCurveSelect").value = state.gainCurve;
+      document.getElementById("spasmThreshSlider").value = state.spasmThreshold;
+      updateCalibration();
+      addLog("UC-01", `Loaded driver profile "${profileKey}" (DZ=${state.deadzonePct}%, Curve=${state.gainCurve}).`);
+    }
+
+    function updateCalibration() {
+      state.deadzonePct = Number(document.getElementById("deadzoneSlider").value);
+      state.gainCurve = document.getElementById("gainCurveSelect").value;
+      state.spasmThreshold = Number(document.getElementById("spasmThreshSlider").value);
+
+      document.getElementById("valDeadzone").textContent = `${state.deadzonePct}%`;
+      document.getElementById("valSpasmThresh").textContent = `${state.spasmThreshold} u/s`;
+    }
+
+    function runCalibrationCheck() {
+      state.rawJoyX = 0;
+      state.rawJoyY = 0;
+      updateKnobVisual();
+      if (state.safetyState === "SAFE_SILENT") {
+        setSafetyState("STANDBY", false);
+      }
+      playTone(740, 0.12, "sine");
+      addLog("FR-01.1", `Joystick center/range calibrated (DZ=${state.deadzonePct}%, Curve=${state.gainCurve}).`);
+      showAlert(
+        state.lang === "ar"
+          ? "تمت معايرة مركز ومدى عصا التحكم بنجاح."
+          : "Joystick center & range calibrated successfully.",
+        740
+      );
+    }
+
+    function toggleSmartCoPilot() {
+      if (!state.controlsAllowed) {
+        setSafetyState("ACTIVE_ASSIST", true);
+      }
+      state.copilotEnabled = !state.copilotEnabled;
+      if (state.copilotEnabled && state.stage < 3) {
+        setStage(3);
+        return;
+      }
+      updateBadges();
+      addLog("UC-03", `Smart Co-Pilot ${state.copilotEnabled ? "ENABLED" : "DISABLED"}.`);
+    }
+
+    function syncCoPilotSubfeatures() {
+      state.lkasEnabled = document.getElementById("lkasCheck").checked;
+      state.accEnabled = document.getElementById("accCheck").checked;
+      updateBadges();
+      addLog("FR-02.2", `Co-Pilot modes: LKAS=${state.lkasEnabled ? "ON" : "OFF"}, ACC=${state.accEnabled ? "ON" : "OFF"}.`);
+    }
+
+    function updateTargetSpeed() {
+      const val = Number(document.getElementById("targetSpeedSlider").value);
+      state.targetSpeedKmh = val;
+      document.getElementById("valTargetSpeed").textContent = formatSpeed(val);
+    }
+
+    function triggerSpasmEvent() {
+      if (state.stage < 3) {
+        setStage(3);
+      }
+      // Sudden high-velocity joystick spike
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      state.rawJoyX = dir * 0.96;
+      state.rawJoyY = 0.65;
+      state.spasmTimer = 1.6;
+      updateKnobVisual();
+
+      const knob = document.getElementById("joystickKnob");
+      knob.classList.add("spasm-active");
+      setTimeout(() => knob.classList.remove("spasm-active"), 1400);
+
+      addLog("UC-04", "Involuntary joystick spike detected! Spasm filter damping applied.", "warn");
+      showAlert(
+        state.lang === "ar"
+          ? "⚡ تم رصد تشنج مفاجئ في عصا التحكم — تم تفعيل التنعيم الآمن ومنع الانحراف الحاد."
+          : "⚡ Spasm spike detected! Damped filter suppressing sudden steering/throttle jerk.",
+        520
+      );
+
+      // Decay raw spike back toward neutral after brief burst
+      setTimeout(() => {
+        state.rawJoyX *= 0.25;
+        state.rawJoyY *= 0.3;
+        updateKnobVisual();
+      }, 320);
+    }
+
+    function setFatigueScore(val, fromSlider = false) {
+      state.fatigueScore = Math.max(0, Math.min(100, val));
+      const slider = document.getElementById("fatigueSlider");
+      const label = document.getElementById("valFatigueSlider");
+      const bar = document.getElementById("fatigueBarFill");
+      const hudVal = document.getElementById("valFatigue");
+
+      if (slider && !fromSlider) slider.value = Math.round(state.fatigueScore);
+      label.textContent = `${Math.round(state.fatigueScore)}%`;
+      hudVal.textContent = `${Math.round(state.fatigueScore)} / 100`;
+      bar.style.width = `${state.fatigueScore}%`;
+
+      if (state.fatigueScore >= 90) {
+        bar.className = "h-full bg-rose-500 transition-all duration-200";
+        hudVal.className = "text-base font-mono-code font-bold text-rose-400 mt-0.5";
+        if (!state.fatigueSlowdownActive) {
+          state.fatigueSlowdownActive = true;
+          if (state.stage === 3) {
+            setSafetyState("ACTIVE_ASSIST", true);
+            state.copilotEnabled = true;
+            updateBadges();
+          }
+          addLog("FR-03.4", "Fatigue ≥ 90: Initiating controlled deceleration & assisted lane-hold!", "danger");
+          showAlert(
+            state.lang === "ar"
+              ? "🛑 إجهاد مرتفع جداً (≥٩٠) — تهدئة تدريجية آمنة مع تثبيت المسار وتنبيه للراحة."
+              : "🛑 Critical fatigue (≥90) — Gradual safe deceleration & lane-hold engaged!",
+            420
+          );
+        }
+      } else if (state.fatigueScore >= 70) {
+        state.fatigueSlowdownActive = false;
+        bar.className = "h-full bg-amber-400 transition-all duration-200";
+        hudVal.className = "text-base font-mono-code font-bold text-amber-300 mt-0.5";
+        if (fromSlider) {
+          addLog("FR-03.3", "Fatigue ≥ 70: Warning issued & Co-Pilot lane assist strengthened.", "warn");
+          showAlert(
+            state.lang === "ar"
+              ? "⚠️ مؤشر الإجهاد مرتفع (≥٧٠) — تم تعزيز المساعدة في المسار ويُفضل أخذ راحة."
+              : "⚠️ Fatigue warning (≥70) — Lane assist reinforced; consider taking a break.",
+            600
+          );
+        }
+      } else {
+        state.fatigueSlowdownActive = false;
+        bar.className = "h-full bg-emerald-400 transition-all duration-200";
+        hudVal.className = "text-base font-mono-code font-bold text-emerald-400 mt-0.5";
+      }
+    }
+
+    function recoverDriverState() {
+      setFatigueScore(12, false);
+      state.rawJoyX = 0;
+      state.rawJoyY = 0;
+      state.spasmTimer = 0;
+      updateKnobVisual();
+      if (state.safetyState === "OVERRIDE") {
+        setSafetyState("STANDBY", false);
+      }
+      dismissAlert();
+      addLog("UC-05", "Driver rested/recovered: Fatigue reset to 12% and joystick centered.");
+    }
+
+    function toggleArmActuation() {
+      if (state.stage === 1) {
+        state.boardProgress = 1;
+        state.stage = 2;
+      }
+      if (!state.controlsAllowed) {
+        setSafetyState("ACTIVE_ASSIST", true);
+        addLog("FR-04.1", "Safety gate armed: controls_allowed=1 (ACTIVE_ASSIST).");
+      } else {
+        setSafetyState("STANDBY", false);
+        addLog("FR-04.1", "Safety gate set to STANDBY: outbound actuation paused.");
+      }
+      refreshLocalizedTexts();
+    }
+
+    function triggerManualOverride(reason) {
+      state.rawJoyX = 0;
+      state.rawJoyY = 0;
+      updateKnobVisual();
+      setSafetyState("OVERRIDE", false);
+      state.speedKmh = Math.max(0, state.speedKmh * 0.65);
+      addLog("UC-06", `OVERRIDE (≤50ms): ${reason}. Automated actuation halted immediately.`, "danger");
+      showAlert(
+        state.lang === "ar"
+          ? `🛑 تم التجاوز اليدوي الفوري (${reason}) — تم إيقاف التحكم الآلي فوراً.`
+          : `🛑 Manual Override (${reason}) — Automated actuation halted in ≤50ms.`,
+        360
+      );
+    }
+
+    function updateSafetyBounds() {
+      state.bounds.maxSteerAngle = Number(document.getElementById("maxSteerInput").value) || 28;
+      state.bounds.maxAccelMps2 = Number(document.getElementById("maxAccelInput").value) || 2.2;
+      state.bounds.maxDecelMps2 = Number(document.getElementById("maxDecelInput").value) || 4.5;
+      state.bounds.loopTimeoutMs = Number(document.getElementById("timeoutInput").value) || 40;
+      addLog("UC-07", `Updated safety bounds: maxSteer=${state.bounds.maxSteerAngle}°, maxAccel=${state.bounds.maxAccelMps2}m/s², timeout=${state.bounds.loopTimeoutMs}ms.`);
+    }
+
+    function toggleUnits() {
+      state.useMph = !state.useMph;
+      refreshLocalizedTexts();
+      updateTargetSpeed();
+    }
+
+    function toggleAudio() {
+      state.audioEnabled = !state.audioEnabled;
+      refreshLocalizedTexts();
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === "en" ? "ar" : "en";
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+      document.body.dir = state.lang === "ar" ? "rtl" : "ltr";
+      refreshLocalizedTexts();
+    }
+
+    function refreshLocalizedTexts() {
+      const t = I18N[state.lang];
+      document.getElementById("txtTitle").textContent = t.title;
+      document.getElementById("txtSubtitle").textContent = t.subtitle;
+      document.getElementById("stageBtn1").textContent = t.stage1Btn;
+      document.getElementById("stageBtn2").textContent = t.stage2Btn;
+      document.getElementById("stageBtn3").textContent = t.stage3Btn;
+      document.getElementById("unitToggleBtn").textContent = t.unitBtnPrefix + (state.useMph ? "mph" : "km/h");
+      document.getElementById("langToggleBtn").textContent = t.langBtn;
+      document.getElementById("soundToggleBtn").textContent = state.audioEnabled ? t.audioOn : t.audioOff;
+      document.getElementById("resetSimBtn").textContent = t.resetBtn;
+
+      const stageBadge = document.getElementById("txtStageBadge");
+      const actionBtn = document.getElementById("actionAdvanceBtn");
+      if (state.stage === 1) {
+        stageBadge.textContent = t.stage1Btn.toUpperCase();
+        actionBtn.textContent = t.actionBoard;
+        document.getElementById("txtStoryHeading").textContent = t.story1Heading;
+        document.getElementById("txtCarSpecTag").textContent = t.story1Tag;
+        document.getElementById("txtStoryBody").textContent = t.story1Body;
+      } else if (state.stage === 2) {
+        stageBadge.textContent = t.stage2Btn.toUpperCase();
+        actionBtn.textContent = t.actionCalibrate;
+        document.getElementById("txtStoryHeading").textContent = t.story2Heading;
+        document.getElementById("txtCarSpecTag").textContent = t.story2Tag;
+        document.getElementById("txtStoryBody").textContent = t.story2Body;
+      } else {
+        stageBadge.textContent = t.stage3Btn.toUpperCase();
+        actionBtn.textContent = state.fatigueScore >= 70 ? "+25 Fatigue" : t.actionDrive;
+        document.getElementById("txtStoryHeading").textContent = t.story3Heading;
+        document.getElementById("txtCarSpecTag").textContent = t.story3Tag;
+        document.getElementById("txtStoryBody").textContent = t.story3Body;
+      }
+
+      document.getElementById("txtTelemetryTitle").textContent = t.telemetryTitle;
+      document.getElementById("txtLogsTitle").textContent = t.logsTitle;
+      document.getElementById("exportLogBtn").textContent = t.exportBtn;
+      document.getElementById("clearLogBtn").textContent = t.clearBtn;
+      document.getElementById("txtJoyTitle").textContent = t.joyTitle;
+      document.getElementById("txtJoyHint").textContent = t.joyHint;
+      document.getElementById("lblDeadzone").textContent = t.deadzoneLbl;
+      document.getElementById("lblGainCurve").textContent = t.gainLbl;
+      document.getElementById("lblSpasmThresh").textContent = t.spasmThreshLbl;
+      document.getElementById("calibrateBtn").textContent = t.calibrateBtn;
+      document.getElementById("txtCopilotTitle").textContent = t.copilotTitle;
+      document.getElementById("lblLkas").textContent = t.lkasLbl;
+      document.getElementById("lblAcc").textContent = t.accLbl;
+      document.getElementById("lblTargetSpeed").textContent = t.targetSpeedLbl;
+      document.getElementById("txtSpasmFatigueTitle").textContent = t.spasmFatigueTitle;
+      document.getElementById("simSpasmBtn").textContent = t.simSpasmBtn;
+      document.getElementById("calmInputsBtn").textContent = t.calmBtn;
+      document.getElementById("lblFatigueSlider").textContent = t.fatigueSliderLbl;
+      document.getElementById("txtSafetyTitle").textContent = t.safetyTitle;
+      document.getElementById("emergencyOverrideBtn").textContent = t.overrideBtn;
+      updateBadges();
+      updateTargetSpeed();
+    }
+
+    function exportLogs() {
+      const content = state.logs.map((l) => `[${l.time}] [${l.tag}] ${l.message}`).join("\n");
+      const blob = new Blob([content || "AssistPilot Session Log Empty"], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "assistpilot_session_log.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+      addLog("UC-08", "Exported session & safety log file.");
+    }
+
+    function clearLogs() {
+      state.logs = [];
+      renderLogs();
+    }
+
+    function resetSimulation() {
+      state.useMph = false;
+      state.fatigueScore = 12;
+      state.fatigueSlowdownActive = false;
+      state.rawJoyX = 0;
+      state.rawJoyY = 0;
+      state.smoothedSteerNorm = 0;
+      state.smoothedAccelNorm = 0;
+      state.laneOffsetPx = 0;
+      updateKnobVisual();
+      setFatigueScore(12, false);
+      applyDriverProfile("morning");
+      dismissAlert();
+      setStage(1);
+      addLog("SYSTEM", "Simulation reset to initial state.");
+    }
+
+    // =========================================================================
+    // 4. JOYSTICK POINTER & KEYBOARD INPUTS
+    // =========================================================================
+    const joyPad = document.getElementById("joystickPad");
+    const joyKnob = document.getElementById("joystickKnob");
+    let isDraggingJoy = false;
+
+    function updateKnobVisual() {
+      const maxOffset = 54;
+      const px = state.rawJoyX * maxOffset;
+      const py = -state.rawJoyY * maxOffset;
+      joyKnob.style.transform = `translate(calc(-50% + ${px}px), calc(-50% + ${py}px))`;
+    }
+
+    function handleJoystickPointer(clientX, clientY) {
+      const rect = joyPad.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const radius = rect.width * 0.42;
+
+      let dx = (clientX - cx) / radius;
+      let dy = -(clientY - cy) / radius;
+      const mag = Math.hypot(dx, dy);
+      if (mag > 1) {
+        dx /= mag;
+        dy /= mag;
+      }
+
+      // Detect rapid manual input spike against spasm threshold
+      const rate = Math.hypot(dx - state.prevRawX, dy - state.prevRawY) * 60;
+      if (rate > state.spasmThreshold * 1.15 && state.spasmTimer <= 0) {
+        state.spasmTimer = 0.8;
+        addLog("FR-03.1", `High rate-of-change (${rate.toFixed(0)} u/s) filtered smoothly.`);
+      }
+      state.prevRawX = dx;
+      state.prevRawY = dy;
+
+      state.rawJoyX = Number(dx.toFixed(3));
+      state.rawJoyY = Number(dy.toFixed(3));
+      updateKnobVisual();
+
+      if (state.stage === 3 && !state.controlsAllowed) {
+        setSafetyState("ACTIVE_ASSIST", true);
+      }
+    }
+
+    joyPad.addEventListener("pointerdown", (e) => {
+      isDraggingJoy = true;
+      joyPad.setPointerCapture(e.pointerId);
+      handleJoystickPointer(e.clientX, e.clientY);
+    });
+
+    joyPad.addEventListener("pointermove", (e) => {
+      if (!isDraggingJoy) return;
+      handleJoystickPointer(e.clientX, e.clientY);
+    });
+
+    function releaseJoystick() {
+      if (!isDraggingJoy) return;
+      isDraggingJoy = false;
+      state.rawJoyX = 0;
+      state.rawJoyY = 0;
+      state.prevRawX = 0;
+      state.prevRawY = 0;
+      updateKnobVisual();
+    }
+
+    joyPad.addEventListener("pointerup", releaseJoystick);
+    joyPad.addEventListener("pointercancel", releaseJoystick);
+
+    const keysDown = new Set();
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        keysDown.add(e.key);
+      }
+    });
+    window.addEventListener("keyup", (e) => keysDown.delete(e.key));
+
+    function applyDeadzoneAndCurve(val) {
+      const dz = state.deadzonePct / 100;
+      const absVal = Math.abs(val);
+      if (absVal <= dz) return 0;
+      const sign = Math.sign(val);
+      const norm = (absVal - dz) / Math.max(0.01, 1 - dz);
+      if (state.gainCurve === "EXP") {
+        return sign * Math.pow(norm, 1.75);
+      }
+      if (state.gainCurve === "SOFT") {
+        return sign * (norm * 0.72);
+      }
+      return sign * norm;
+    }
+
+    // =========================================================================
+    // 5. PHYSICS, CO-PILOT & SAFETY LOOP (~60 FPS)
+    // =========================================================================
+    let lastTime = performance.now();
+    let telemetryTick = 0;
+
+    function stepSimulation(dt) {
+      // Keyboard arrow support if not actively dragging pointer
+      if (!isDraggingJoy && keysDown.size > 0) {
+        let kx = 0;
+        let ky = 0;
+        if (keysDown.has("ArrowLeft")) kx -= 0.85;
+        if (keysDown.has("ArrowRight")) kx += 0.85;
+        if (keysDown.has("ArrowUp")) ky += 0.85;
+        if (keysDown.has("ArrowDown")) ky -= 0.85;
+        state.rawJoyX = kx;
+        state.rawJoyY = ky;
+        updateKnobVisual();
+      } else if (!isDraggingJoy && keysDown.size === 0 && state.spasmTimer <= 0) {
+        // Gently center if released
+        state.rawJoyX *= Math.pow(0.05, dt);
+        state.rawJoyY *= Math.pow(0.05, dt);
+        if (Math.abs(state.rawJoyX) < 0.01) state.rawJoyX = 0;
+        if (Math.abs(state.rawJoyY) < 0.01) state.rawJoyY = 0;
+        updateKnobVisual();
+      }
+
+      if (state.spasmTimer > 0) {
+        state.spasmTimer = Math.max(0, state.spasmTimer - dt);
+      }
+
+      // Shape raw joystick inputs
+      let shapedSteer = applyDeadzoneAndCurve(state.rawJoyX);
+      let shapedAccel = applyDeadzoneAndCurve(state.rawJoyY);
+
+      // Spasm / tremor damping (stronger smoothing when spasmTimer > 0 or high fatigue)
+      const smoothingFactor = state.spasmTimer > 0 ? 2.6 : (state.fatigueScore >= 70 ? 5.5 : 10.0);
+      state.smoothedSteerNorm += (shapedSteer - state.smoothedSteerNorm) * Math.min(1, dt * smoothingFactor);
+      state.smoothedAccelNorm += (shapedAccel - state.smoothedAccelNorm) * Math.min(1, dt * smoothingFactor);
+
+      // Slowly accrue subtle fatigue during active driving
+      if (state.stage === 3 && state.speedKmh > 10 && state.fatigueScore < 96) {
+        setFatigueScore(state.fatigueScore + dt * 0.35, false);
+      }
+
+      // Vehicle dynamics in Stage 3
+      if (state.stage === 3) {
+        let desiredSpeed = state.speedKmh;
+
+        if (state.controlsAllowed) {
+          // Joystick longitudinal input
+          if (Math.abs(state.smoothedAccelNorm) > 0.02) {
+            desiredSpeed += state.smoothedAccelNorm * 38 * dt;
+          } else if (state.copilotEnabled && state.accEnabled) {
+            // ACC targets configured speed (or reduced speed under severe fatigue)
+            const effectiveTarget = state.fatigueSlowdownActive
+              ? Math.min(35, state.targetSpeedKmh * 0.55)
+              : state.targetSpeedKmh;
+            desiredSpeed += (effectiveTarget - desiredSpeed) * Math.min(1, dt * 1.4);
+          } else {
+            // Gentle coasting
+            desiredSpeed -= 4.5 * dt;
+          }
+        } else {
+          // OVERRIDE / STANDBY / SAFE_SILENT: coast/brake smoothly
+          desiredSpeed -= 12.0 * dt;
+        }
+
+        desiredSpeed = Math.max(0, Math.min(135, desiredSpeed));
+        state.speedKmh = desiredSpeed;
+
+        // Lateral steering & LKAS lane centering
+        let steerCommandNorm = state.controlsAllowed ? state.smoothedSteerNorm : 0;
+        if (state.controlsAllowed && state.copilotEnabled && state.lkasEnabled) {
+          // Blend active steering with gentle lane-centering pull toward 0 offset
+          const lanePull = (-state.laneOffsetPx / 55) * 0.65;
+          const driverWeight = Math.min(1, Math.abs(steerCommandNorm) * 1.3);
+          steerCommandNorm = steerCommandNorm * driverWeight + lanePull * (1 - driverWeight);
+        }
+
+        // Enforce max_steer_angle safety bound (UC-07)
+        const rawAngle = steerCommandNorm * state.bounds.maxSteerAngle;
+        state.steerAngleDeg = Math.max(
+          -state.bounds.maxSteerAngle,
+          Math.min(state.bounds.maxSteerAngle, rawAngle)
+        );
+
+        // Update lane offset & road scroll
+        const lateralRate = (state.steerAngleDeg / state.bounds.maxSteerAngle) * (state.speedKmh * 1.35 + 18);
+        state.laneOffsetPx += lateralRate * dt;
+        state.laneOffsetPx = Math.max(-52, Math.min(52, state.laneOffsetPx));
+        state.roadScrollPx = (state.roadScrollPx + state.speedKmh * 3.8 * dt) % 80;
+      } else {
+        state.speedKmh = Math.max(0, state.speedKmh - 20 * dt);
+        state.steerAngleDeg = 0;
+        state.laneOffsetPx *= Math.pow(0.1, dt);
+      }
+
+      // Update HUD & CAN stream ~8 times/sec for crisp readability
+      telemetryTick += dt;
+      if (telemetryTick >= 0.125) {
+        telemetryTick = 0;
+        updateTelemetryHUD();
+      }
+    }
+
+    function updateTelemetryHUD() {
+      document.getElementById("valSpeed").textContent = formatSpeed(state.speedKmh);
+      document.getElementById("valSteer").textContent = `${state.steerAngleDeg >= 0 ? "+" : ""}${state.steerAngleDeg.toFixed(1)}°`;
+
+      const stream = document.getElementById("canFrameStream");
+      const speedKphFixed = state.speedKmh.toFixed(1);
+      const steerFixed = state.steerAngleDeg.toFixed(1);
+      const brakeFlag = state.safetyState === "OVERRIDE" || state.smoothedAccelNorm < -0.25 ? 1 : 0;
+      const ctrlFlag = state.controlsAllowed ? 1 : 0;
+      const copilotFlag = state.copilotEnabled ? 1 : 0;
+
+      const line1 = `<div class="text-slate-300">0x200 [carstate] SPD=${speedKphFixed}kph STR=${steerFixed}deg BRK=${brakeFlag} FAT=${Math.round(state.fatigueScore)}</div>`;
+      const line2 = `<div class="${ctrlFlag ? "text-teal-300" : "text-amber-300"}">0x2E4 [safety] STATE=${state.safetyState} CTRL_ALLOWED=${ctrlFlag} COPILOT=${copilotFlag}</div>`;
+      const line3 = `<div class="text-rose-300/90">0x310 [actuate] LKAS_CMD=${(state.steerAngleDeg / Math.max(1, state.bounds.maxSteerAngle)).toFixed(2)} ACC_TGT=${state.targetSpeedKmh}kph</div>`;
+
+      stream.innerHTML = line1 + line2 + line3;
+    }
+
+    // =========================================================================
+    // 6. 2.5D VECTOR SCENE RENDERER (BURGUNDY CAR, AP LOGO, TAREQ, ROAD)
+    // =========================================================================
+    const canvas = document.getElementById("sceneCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function drawApEmblem(c, x, y, size) {
+      c.save();
+      c.translate(x, y);
+      const r = size / 2;
+
+      // Dark metallic badge backing
+      c.beginPath();
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fillStyle = "#0f172a";
+      c.fill();
+      c.lineWidth = Math.max(1.5, size * 0.08);
+      c.strokeStyle = "#2dd4bf";
+      c.stroke();
+
+      // Silver "A" + Teal "P"
+      c.lineWidth = Math.max(1.8, size * 0.11);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+
+      c.strokeStyle = "#f8fafc";
+      c.beginPath();
+      c.moveTo(-r * 0.52, r * 0.45);
+      c.lineTo(-r * 0.18, -r * 0.45);
+      c.lineTo(r * 0.08, r * 0.45);
+      c.moveTo(-r * 0.40, r * 0.12);
+      c.lineTo(-r * 0.02, r * 0.12);
+      c.stroke();
+
+      c.strokeStyle = "#2dd4bf";
+      c.beginPath();
+      c.moveTo(r * 0.18, r * 0.45);
+      c.lineTo(r * 0.18, -r * 0.45);
+      c.lineTo(r * 0.48, -r * 0.45);
+      c.arc(r * 0.48, -r * 0.16, r * 0.29, -Math.PI / 2, Math.PI / 2);
+      c.lineTo(r * 0.18, r * 0.13);
+      c.stroke();
+
+      c.restore();
+    }
+
+    function drawBurgundyCarSide(c, x, y, scale = 1, doorOpen = false) {
+      c.save();
+      c.translate(x, y);
+      c.scale(scale, scale);
+
+      // Ground shadow
+      c.fillStyle = "rgba(0, 0, 0, 0.48)";
+      c.beginPath();
+      c.ellipse(0, 38, 132, 13, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Deep Burgundy / Metallic Crimson (#6B1424) body gradient
+      const bodyGrad = c.createLinearGradient(0, -45, 0, 36);
+      bodyGrad.addColorStop(0, "#9E243B");
+      bodyGrad.addColorStop(0.45, "#6B1424");
+      bodyGrad.addColorStop(1, "#3B0812");
+
+      c.fillStyle = bodyGrad;
+      c.beginPath();
+      c.moveTo(-124, 18);
+      c.lineTo(-120, -6);
+      c.lineTo(-82, -16);
+      c.lineTo(-42, -46);
+      c.lineTo(36, -46);
+      c.lineTo(78, -16);
+      c.lineTo(122, -8);
+      c.lineTo(126, 20);
+      c.closePath();
+      c.fill();
+
+      c.strokeStyle = "#fda4af";
+      c.lineWidth = 1.2;
+      c.stroke();
+
+      // Windows
+      c.fillStyle = "#0f172a";
+      c.beginPath();
+      c.moveTo(-74, -16);
+      c.lineTo(-38, -40);
+      c.lineTo(-4, -40);
+      c.lineTo(-4, -16);
+      c.closePath();
+      c.fill();
+
+      c.beginPath();
+      c.moveTo(4, -40);
+      c.lineTo(34, -40);
+      c.lineTo(68, -16);
+      c.lineTo(4, -16);
+      c.closePath();
+      c.fill();
+
+      // Teal ADAS sensor glow on windshield
+      c.fillStyle = "#14b8a6";
+      c.fillRect(22, -37, 10, 5);
+
+      // Front grille + Custom AP Emblem (right side is front)
+      c.fillStyle = "#1e293b";
+      c.fillRect(108, -4, 16, 16);
+      drawApEmblem(c, 118, 4, 22);
+
+      // Headlight & Taillight
+      c.fillStyle = "#fef08a";
+      c.fillRect(114, 10, 11, 6);
+      c.fillStyle = "#f43f5e";
+      c.fillRect(-124, 6, 9, 8);
+
+      // Door indicator when boarding
+      if (doorOpen) {
+        c.strokeStyle = "#2dd4bf";
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(-26, -12);
+        c.lineTo(-48, -32);
+        c.stroke();
+      }
+
+      // Wheels
+      [-74, 74].forEach((wx) => {
+        c.beginPath();
+        c.arc(wx, 24, 21, 0, Math.PI * 2);
+        c.fillStyle = "#090d16";
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = "#334155";
+        c.stroke();
+
+        c.beginPath();
+        c.arc(wx, 24, 11, 0, Math.PI * 2);
+        c.fillStyle = "#cbd5e1";
+        c.fill();
+
+        c.beginPath();
+        c.arc(wx, 24, 4, 0, Math.PI * 2);
+        c.fillStyle = "#6B1424";
+        c.fill();
+      });
+
+      c.restore();
+    }
+
+    function drawTareqInWheelchair(c, x, y, scale = 1) {
+      c.save();
+      c.translate(x, y);
+      c.scale(scale, scale);
+
+      // Torso (teal/slate jacket)
+      c.fillStyle = "#0d9488";
+      c.beginPath();
+      c.roundRect(-10, -34, 20, 24, 6);
+      c.fill();
+
+      // Head
+      c.beginPath();
+      c.arc(0, -44, 9.5, 0, Math.PI * 2);
+      c.fillStyle = "#eab388";
+      c.fill();
+
+      // Hair & glasses
+      c.fillStyle = "#1e293b";
+      c.beginPath();
+      c.arc(0, -47, 9.5, Math.PI, Math.PI * 2);
+      c.fill();
+
+      // Custom hand joystick held on armrest
+      c.strokeStyle = "#38bdf8";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(10, -16);
+      c.lineTo(18, -26);
+      c.stroke();
+      c.beginPath();
+      c.arc(18, -27, 4, 0, Math.PI * 2);
+      c.fillStyle = "#2dd4bf";
+      c.fill();
+
+      // Wheelchair frame & large wheel
+      c.strokeStyle = "#e2e8f0";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(-12, -10);
+      c.lineTo(12, -10);
+      c.lineTo(14, 6);
+      c.stroke();
+
+      c.beginPath();
+      c.arc(-2, 4, 15, 0, Math.PI * 2);
+      c.strokeStyle = "#94a3b8";
+      c.lineWidth = 3.5;
+      c.stroke();
+
+      c.beginPath();
+      c.arc(16, 13, 6, 0, Math.PI * 2);
+      c.stroke();
+
+      c.restore();
+    }
+
+    function renderScene() {
+      const parent = canvas.parentElement;
+      const w = parent ? parent.clientWidth : 800;
+      const h = parent ? parent.clientHeight : 400;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (state.stage === 1 || state.stage === 2) {
+        // Sky & Architectural Driveway / Campus Background
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+        skyGrad.addColorStop(0, "#0f172a");
+        skyGrad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle grid / horizon
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(0, h * 0.56, w, h * 0.44);
+
+        // Accessible ramp & pavement
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, h * 0.62, w, h * 0.38);
+
+        // Ramp slope
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.moveTo(w * 0.06, h * 0.78);
+        ctx.lineTo(w * 0.28, h * 0.65);
+        ctx.lineTo(w * 0.36, h * 0.65);
+        ctx.lineTo(w * 0.16, h * 0.78);
+        ctx.closePath();
+        ctx.fill();
+
+        // Car centered-right
+        const carX = w * 0.58;
+        const carY = h * 0.64;
+        drawBurgundyCarSide(ctx, carX, carY, Math.min(1.25, w / 680), state.stage === 1 && state.boardProgress < 0.9);
+
+        // Tareq approaching / boarding
+        const startX = w * 0.14;
+        const endX = carX - 18;
+        const tProg = state.stage === 2 ? 1 : state.boardProgress;
+        const tareqX = startX + (endX - startX) * tProg;
+        const tareqY = h * 0.72 - tProg * (h * 0.05);
+        const tareqAlpha = state.stage === 2 ? 0.35 : 1 - tProg * 0.65;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.25, tareqAlpha);
+        drawTareqInWheelchair(ctx, tareqX, tareqY, Math.min(1.15, w / 720));
+        ctx.restore();
+
+        // Stage 2 Calibration Overlay Card inside Canvas
+        if (state.stage === 2) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+          ctx.strokeStyle = "#14b8a6";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(18, 18, Math.min(310, w - 36), 116, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#2dd4bf";
+          ctx.font = "bold 12px 'Inter', sans-serif";
+          ctx.fillText("CABIN DIAGNOSTIC & JOYSTICK CALIBRATION", 30, 38);
+
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "11px 'JetBrains Mono', monospace";
+          ctx.fillText(`Profile : ${state.profile.toUpperCase()}`, 30, 58);
+          ctx.fillText(`Deadzone: ${state.deadzonePct}% | Curve: ${state.gainCurve}`, 30, 76);
+          ctx.fillText(`Spasm Th: ${state.spasmThreshold} u/s`, 30, 94);
+          ctx.fillText(`Safety  : ${state.safetyState}`, 30, 112);
+        }
+      } else {
+        // STAGE 3: Perspective Road & Live Test Drive View
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+        skyGrad.addColorStop(0, "#090d16");
+        skyGrad.addColorStop(1, "#132a38");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, h * 0.42);
+
+        // Road surface
+        const roadTopY = h * 0.38;
+        ctx.fillStyle = "#111827";
+        ctx.fillRect(0, roadTopY, w, h - roadTopY);
+
+        // Lane boundaries
+        const centerX = w * 0.5;
+        const laneHalfWidthBottom = Math.min(220, w * 0.34);
+        const laneHalfWidthTop = 46;
+
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(centerX - laneHalfWidthTop, roadTopY);
+        ctx.lineTo(centerX - laneHalfWidthBottom, h);
+        ctx.moveTo(centerX + laneHalfWidthTop, roadTopY);
+        ctx.lineTo(centerX + laneHalfWidthBottom, h);
+        ctx.stroke();
+
+        // LKAS glowing lane lines when active
+        if (state.copilotEnabled && state.lkasEnabled) {
+          ctx.strokeStyle = "rgba(20, 184, 166, 0.75)";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(centerX - laneHalfWidthTop + 6, roadTopY);
+          ctx.lineTo(centerX - laneHalfWidthBottom + 16, h);
+          ctx.moveTo(centerX + laneHalfWidthTop - 6, roadTopY);
+          ctx.lineTo(centerX + laneHalfWidthBottom - 16, h);
+          ctx.stroke();
+        }
+
+        // Animated dashed center lane stripes
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 7; i++) {
+          const prog = ((i / 7) + (state.roadScrollPx / 80) * 0.14) % 1;
+          const y1 = roadTopY + Math.pow(prog, 1.55) * (h - roadTopY);
+          const y2 = y1 + 10 + prog * 24;
+          ctx.beginPath();
+          ctx.moveTo(centerX, y1);
+          ctx.lineTo(centerX, y2);
+          ctx.stroke();
+        }
+
+        // Lead vehicle ahead (ACC target indicator)
+        const leadX = centerX + Math.sin(performance.now() * 0.001) * 14;
+        const leadY = roadTopY + 34;
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(leadX - 24, leadY - 16, 48, 22);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(leadX - 20, leadY - 4, 8, 5);
+        ctx.fillRect(leadX + 12, leadY - 4, 8, 5);
+
+        if (state.copilotEnabled && state.accEnabled) {
+          ctx.strokeStyle = "rgba(45, 212, 191, 0.7)";
+          ctx.setLineDash([5, 4]);
+          ctx.strokeRect(leadX - 30, leadY - 22, 60, 32);
+          ctx.setLineDash([]);
+        }
+
+        // Tareq's Deep Burgundy (#6B1424) Car from rear/3-4 perspective with AP emblem
+        const carScreenX = centerX + state.laneOffsetPx * 1.4;
+        const carScreenY = h * 0.73;
+
+        ctx.save();
+        ctx.translate(carScreenX, carScreenY);
+        ctx.rotate((state.steerAngleDeg / 35) * 0.14);
+
+        // Shadow
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.beginPath();
+        ctx.ellipse(0, 36, 86, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Burgundy body
+        const rearGrad = ctx.createLinearGradient(0, -36, 0, 30);
+        rearGrad.addColorStop(0, "#9E243B");
+        rearGrad.addColorStop(0.55, "#6B1424");
+        rearGrad.addColorStop(1, "#3B0812");
+
+        ctx.fillStyle = rearGrad;
+        ctx.beginPath();
+        ctx.roundRect(-72, -32, 144, 58, 14);
+        ctx.fill();
+        ctx.strokeStyle = "#fda4af";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Rear window & Tareq silhouette inside
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(-54, -24, 108, 22, 6);
+        ctx.fill();
+
+        // Tareq inside driver seat
+        ctx.fillStyle = "#0d9488";
+        ctx.beginPath();
+        ctx.arc(-18, -10, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Center AP emblem on trunk
+        drawApEmblem(ctx, 0, 6, 22);
+
+        // Brake lights glow when braking or overriding
+        const braking = state.safetyState === "OVERRIDE" || state.smoothedAccelNorm < -0.2;
+        ctx.fillStyle = braking ? "#ff2a55" : "#be123c";
+        ctx.fillRect(-62, 2, 18, 8);
+        ctx.fillRect(44, 2, 18, 8);
+
+        ctx.restore();
+
+        // Bottom-left mini digital cluster gauge
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(16, h - 78, 225, 62, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        drawApEmblem(ctx, 40, h - 47, 30);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 15px 'JetBrains Mono', monospace";
+        ctx.fillText(formatSpeed(state.speedKmh), 64, h - 50);
+        ctx.fillStyle = "#2dd4bf";
+        ctx.font = "11px 'JetBrains Mono', monospace";
+        ctx.fillText(`TGT ${formatSpeed(state.targetSpeedKmh)} • STR ${state.steerAngleDeg.toFixed(1)}°`, 64, h - 31);
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      stepSimulation(dt);
+      renderScene();
+      requestAnimationFrame(loop);
+    }
+
+    // Initialize logs & localized UI
+    addLog("SYSTEM", "AssistPilot initialized (opendbc CAN architecture, #6B1424 car, AP emblem).");
+    addLog("FR-04.1", "Default safety mode set to SAFE_SILENT (controls_allowed=0).");
+    refreshLocalizedTexts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
